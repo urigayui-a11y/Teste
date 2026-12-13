@@ -12,10 +12,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract Project
+      # รองรับทั้ง 2 แบบ: อัปโหลดเป็นซิป (nuanghost*.zip) หรืออัปโหลดโฟลเดอร์ตรง ๆ
+      - name: Prepare project
         run: |
-          unzip -o nuanghost3_1_thai.zip -d .
-          test -f nuanghost/build.gradle
+          ZIP=$(ls -t nuanghost*.zip 2>/dev/null | head -n1 || true)
+          if [ -n "$ZIP" ]; then
+            echo "แตกไฟล์จาก $ZIP"
+            unzip -oq "$ZIP" -d .
+          fi
+          DIR=$(dirname "$(find . -maxdepth 3 -name build.gradle -not -path './.git/*' | head -n1)")
+          test -f "$DIR/build.gradle" || { echo "หา build.gradle ไม่เจอ"; exit 1; }
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "โปรเจกต์อยู่ที่: $DIR"
+          ls -la "$DIR"
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -29,12 +38,23 @@ jobs:
           gradle-version: '8.8'
 
       - name: Build NuanGhost
-        run: gradle build --no-daemon
-        working-directory: nuanghost
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle build --no-daemon --stacktrace 2>&1 | tee build.log
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: NuanGhost-3.0
-          path: nuanghost/build/libs/*.jar
+          name: NuanGhost-JAR
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
           if-no-files-found: error
+
+      # ถ้า build พัง จะได้ไฟล์ log ไว้ดาวน์โหลดมาดู
+      - name: Upload build log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            ${{ env.PROJECT_DIR }}/build.log
+            ${{ env.PROJECT_DIR }}/build/reports/**
+          if-no-files-found: ignore
