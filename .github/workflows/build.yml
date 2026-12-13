@@ -39,7 +39,10 @@ jobs:
 
       - name: Build NuanGhost
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle build --no-daemon --stacktrace 2>&1 | tee build.log
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle build --no-daemon --stacktrace 2>&1 | tee build.log
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
@@ -47,6 +50,12 @@ jobs:
           name: NuanGhost-JAR
           path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
           if-no-files-found: error
+
+      # ถ้า build พัง จะพิมพ์ท้าย log ออกมาให้เห็นตรงนี้เลย
+      - name: Show error (on failure)
+        if: failure()
+        shell: bash
+        run: tail -n 80 "${{ env.PROJECT_DIR }}/build.log" || true
 
       # ถ้า build พัง จะได้ไฟล์ log ไว้ดาวน์โหลดมาดู
       - name: Upload build log (on failure)
@@ -58,3 +67,4 @@ jobs:
             ${{ env.PROJECT_DIR }}/build.log
             ${{ env.PROJECT_DIR }}/build/reports/**
           if-no-files-found: ignore
+          
